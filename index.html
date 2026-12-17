@@ -1,0 +1,287 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#101522" />
+  <title>RPS Vision — Piedra, papel o tijeras</title>
+  <style>
+    :root{color-scheme:dark;--bg:#101522;--panel:#1a2233;--panel2:#222d42;--text:#f4f7ff;--muted:#a9b5ca;--accent:#8be0c1;--accent2:#a9b6ff;--danger:#ff8f9b;--line:#34415a}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -10%,#293954 0%,var(--bg) 58%);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--text);padding:22px 14px calc(24px + env(safe-area-inset-bottom))}
+    main{max-width:760px;margin:0 auto}
+    header{text-align:center;margin:8px 0 20px}
+    .eyebrow{font-size:.76rem;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);font-weight:800}
+    h1{font-size:clamp(1.8rem,7vw,2.7rem);line-height:1.04;margin:9px 0 8px}
+    .sub{color:var(--muted);max-width:540px;margin:0 auto;font-size:.96rem;line-height:1.5}
+    .panel{background:linear-gradient(145deg,rgba(34,45,66,.96),rgba(24,32,49,.96));border:1px solid var(--line);border-radius:22px;padding:16px;box-shadow:0 16px 40px #0005;margin:14px 0}
+    .camera-wrap{position:relative;overflow:hidden;border-radius:17px;background:#080d16;aspect-ratio:4/3;display:grid;place-items:center}
+    video{width:100%;height:100%;object-fit:cover;display:block;transform:scaleX(-1)}
+    video.hidden{display:none}
+    .placeholder{padding:24px;text-align:center;color:var(--muted);max-width:330px;line-height:1.5}
+    .camera-tag{position:absolute;top:11px;left:11px;border:1px solid #ffffff2a;background:#080d16b8;color:#e8fff7;border-radius:999px;padding:7px 10px;font-size:.75rem;font-weight:700;backdrop-filter:blur(8px)}
+    .status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:.84rem;margin:12px 2px 0;min-height:22px}
+    .dot{width:8px;height:8px;border-radius:50%;background:#7d8ba5;flex:none}.dot.live{background:var(--accent);box-shadow:0 0 12px var(--accent)}.dot.error{background:var(--danger)}
+    .actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+    button{border:0;border-radius:13px;padding:13px 16px;font:700 .95rem system-ui;cursor:pointer;flex:1;min-width:125px;color:#0d1920;background:var(--accent);touch-action:manipulation}
+    button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .result-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+    .result{background:#121a29;border:1px solid var(--line);border-radius:17px;padding:15px;min-height:132px}
+    .label{font-size:.73rem;text-transform:uppercase;letter-spacing:.11em;color:var(--muted);font-weight:800}
+    .move{font-size:1.22rem;font-weight:850;margin:10px 0 4px;display:flex;align-items:center;gap:8px}
+    .emoji{font-size:1.75rem;line-height:1}
+    .hint{font-size:.82rem;color:var(--muted);line-height:1.4}
+    .answer{border-color:#528d7d;background:linear-gradient(145deg,#173b39,#142a32)}
+    .answer .move{color:#b4ffe5;font-size:1.36rem}
+    .tip{color:var(--muted);font-size:.84rem;line-height:1.5;margin:12px 3px 0}
+    details{background:#151e2e;border:1px solid var(--line);border-radius:15px;padding:13px 15px;margin-top:12px;color:var(--muted);font-size:.85rem;line-height:1.5}
+    summary{color:var(--text);font-weight:750;cursor:pointer}
+    footer{text-align:center;color:#8290a8;font-size:.76rem;margin:17px 0 0}
+    @media(max-width:420px){body{padding-left:10px;padding-right:10px}.panel{padding:12px}.result{padding:12px;min-height:126px}.move{font-size:1.1rem}}
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="eyebrow">Cámara · visión artificial</div>
+    <h1>RPS <span style="color:var(--accent)">Vision</span></h1>
+    <p class="sub">Enfoca la mano de tu rival. La app reconoce su gesto y te enseña qué jugar para ganarle.</p>
+  </header>
+
+  <section class="panel" aria-label="Cámara">
+    <div class="camera-wrap">
+      <video id="video" class="hidden" playsinline muted></video>
+      <div id="placeholder" class="placeholder">📷<br><strong>La cámara aparecerá aquí</strong><br>Pon la mano del rival dentro del encuadre, con los dedos apuntando hacia arriba.</div>
+      <div class="camera-tag" id="cameraTag">CÁMARA APAGADA</div>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Pulsa «Activar cámara» para empezar.</span></div>
+    <div class="actions">
+      <button id="startBtn">Activar cámara</button>
+      <button id="switchBtn" class="secondary" disabled>Cambiar cámara</button>
+      <button id="stopBtn" class="secondary" disabled>Apagar</button>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="result-grid">
+      <div class="result">
+        <div class="label">Gesto reconocido</div>
+        <div class="move" id="opponentMove"><span class="emoji">👀</span>Esperando…</div>
+        <div class="hint" id="opponentHint">Aún no se detecta una mano.</div>
+      </div>
+      <div class="result answer">
+        <div class="label">Tu respuesta ganadora</div>
+        <div class="move" id="myMove"><span class="emoji">🏆</span>—</div>
+        <div class="hint" id="myHint">Aparecerá cuando el gesto sea claro.</div>
+      </div>
+    </div>
+    <p class="tip">Consejo: coloca el móvil quieto, con buena luz y encuadra solo la mano del rival. La app necesita ver el gesto para reconocerlo.</p>
+    <details>
+      <summary>¿Cómo funciona?</summary>
+      <p>La cámara analiza los puntos de la mano en el propio navegador. Cuando reconoce de forma estable piedra, papel o tijeras, calcula la jugada que vence a ese gesto.</p>
+      <p><strong>Límite:</strong> no puede conocer una jugada que todavía no se ha mostrado ni garantizar que ganarás. Reacciona cuando la forma de la mano ya es visible; por eso no es una predicción del futuro.</p>
+      <p>El vídeo no se graba ni se envía a un servidor desde esta app. El modelo de reconocimiento y sus archivos se descargan desde Google/JSDelivr al iniciar.</p>
+    </details>
+  </section>
+  <footer>Prototipo experimental · Mejor con Chrome actualizado y conexión a internet.</footer>
+</main>
+
+<script type="module">
+import { FilesetResolver, HandLandmarker } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/vision_bundle.mjs";
+
+const $ = (id) => document.getElementById(id);
+const video = $('video');
+const placeholder = $('placeholder');
+const statusText = $('statusText');
+const dot = $('dot');
+const cameraTag = $('cameraTag');
+const startBtn = $('startBtn');
+const switchBtn = $('switchBtn');
+const stopBtn = $('stopBtn');
+const opponentMove = $('opponentMove');
+const opponentHint = $('opponentHint');
+const myMove = $('myMove');
+const myHint = $('myHint');
+
+let stream = null;
+let landmarker = null;
+let rafId = null;
+let lastVideoTime = -1;
+let facingMode = 'environment';
+let history = [];
+let lastStableGesture = null;
+let lastStableAt = 0;
+let busy = false;
+
+const moves = {
+  rock: {name:'Piedra', emoji:'✊', beats:'paper', beatsName:'Papel', beatsEmoji:'✋'},
+  paper: {name:'Papel', emoji:'✋', beats:'scissors', beatsName:'Tijeras', beatsEmoji:'✌️'},
+  scissors: {name:'Tijeras', emoji:'✌️', beats:'rock', beatsName:'Piedra', beatsEmoji:'✊'}
+};
+
+function setStatus(message, kind='') {
+  statusText.textContent = message;
+  dot.className = 'dot' + (kind ? ' ' + kind : '');
+}
+function resetResult() {
+  history = [];
+  lastStableGesture = null;
+  opponentMove.innerHTML = '<span class="emoji">👀</span>Esperando…';
+  opponentHint.textContent = 'Aún no se detecta una mano.';
+  myMove.innerHTML = '<span class="emoji">🏆</span>—';
+  myHint.textContent = 'Aparecerá cuando el gesto sea claro.';
+}
+function distance(a,b){ return Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z); }
+
+// Estima si cada dedo está extendido comparando la distancia a la muñeca.
+// Así funciona aunque la mano esté algo girada, siempre que se vea razonablemente de frente.
+function classifyHand(points) {
+  const wrist = points[0];
+  const fingers = [
+    {name:'index', pip:6, tip:8},
+    {name:'middle', pip:10, tip:12},
+    {name:'ring', pip:14, tip:16},
+    {name:'pinky', pip:18, tip:20}
+  ];
+  const extended = fingers.map(f => distance(points[f.tip], wrist) > distance(points[f.pip], wrist) * 1.16);
+  const count = extended.filter(Boolean).length;
+  if (count === 0) return 'rock';
+  if (count === 4) return 'paper';
+  if (extended[0] && extended[1] && !extended[2] && !extended[3]) return 'scissors';
+  return null;
+}
+
+function showGesture(gesture) {
+  const move = moves[gesture];
+  opponentMove.innerHTML = `<span class="emoji">${move.emoji}</span>${move.name}`;
+  opponentHint.textContent = 'Gesto reconocido de forma estable.';
+  myMove.innerHTML = `<span class="emoji">${move.beatsEmoji}</span>${move.beatsName}`;
+  myHint.textContent = `Gana contra ${move.name.toLowerCase()}. ¡Juega esto!`;
+}
+
+async function loadModel() {
+  if (landmarker) return;
+  setStatus('Cargando el modelo de manos…');
+  const vision = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision/wasm');
+  landmarker = await HandLandmarker.createFromOptions(vision, {
+    baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task' },
+    runningMode: 'VIDEO',
+    numHands: 1,
+    minHandDetectionConfidence: 0.55,
+    minHandPresenceConfidence: 0.55,
+    minTrackingConfidence: 0.55
+  });
+}
+
+async function startCamera() {
+  if (busy) return;
+  busy = true;
+  startBtn.disabled = true;
+  try {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error('Este navegador no permite usar la cámara aquí. Abre la app desde una página HTTPS en Chrome.');
+    }
+    setStatus('Solicitando permiso para usar la cámara…');
+    stream = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: { facingMode: { ideal: facingMode }, width: { ideal: 960 }, height: { ideal: 720 } }
+    });
+    video.srcObject = stream;
+    await video.play();
+    video.classList.remove('hidden');
+    placeholder.style.display = 'none';
+    cameraTag.textContent = facingMode === 'environment' ? 'CÁMARA TRASERA' : 'CÁMARA DELANTERA';
+    await loadModel();
+    resetResult();
+    setStatus('Cámara activa. Encuadra la mano del rival.', 'live');
+    switchBtn.disabled = false;
+    stopBtn.disabled = false;
+    startBtn.textContent = 'Cámara activa';
+    lastVideoTime = -1;
+    detectLoop();
+  } catch (error) {
+    if (stream) stream.getTracks().forEach(track => track.stop());
+    stream = null;
+    const message = error?.name === 'NotAllowedError'
+      ? 'No diste permiso para la cámara. Permítelo en los ajustes del navegador.'
+      : error?.name === 'NotFoundError'
+        ? 'No se encontró una cámara disponible.'
+        : (error?.message || 'No se pudo iniciar la cámara.');
+    setStatus(message, 'error');
+    cameraTag.textContent = 'CÁMARA APAGADA';
+  } finally {
+    busy = false;
+    startBtn.disabled = false;
+  }
+}
+
+function detectLoop() {
+  if (!stream) return;
+  if (video.readyState >= 2 && video.currentTime !== lastVideoTime && landmarker) {
+    lastVideoTime = video.currentTime;
+    try {
+      const result = landmarker.detectForVideo(video, performance.now());
+      const hand = result.landmarks?.[0];
+      if (hand) {
+        const gesture = classifyHand(hand);
+        if (gesture) {
+          history.push(gesture);
+          if (history.length > 10) history.shift();
+          const counts = history.reduce((acc, item) => { acc[item] = (acc[item] || 0) + 1; return acc; }, {});
+          const best = Object.keys(counts).sort((a,b) => counts[b]-counts[a])[0];
+          if (counts[best] >= 7) {
+            if (best !== lastStableGesture || performance.now() - lastStableAt > 1300) {
+              showGesture(best);
+              lastStableGesture = best;
+              lastStableAt = performance.now();
+            }
+            setStatus('Mano detectada · gesto reconocido', 'live');
+          } else {
+            setStatus('Analizando el gesto…', 'live');
+          }
+        } else {
+          history = [];
+          setStatus('Mano detectada · gesto no claro', 'live');
+          opponentHint.textContent = 'Prueba a mostrar piedra, papel o tijeras con claridad.';
+        }
+      } else {
+        history = [];
+        setStatus('Buscando una mano en la imagen…', 'live');
+      }
+    } catch (e) {
+      setStatus('No se pudo analizar este fotograma. Ajusta la cámara e inténtalo.', 'error');
+    }
+  }
+  rafId = requestAnimationFrame(detectLoop);
+}
+
+function stopCamera() {
+  if (rafId) cancelAnimationFrame(rafId);
+  rafId = null;
+  if (stream) stream.getTracks().forEach(track => track.stop());
+  stream = null;
+  video.pause();
+  video.srcObject = null;
+  video.classList.add('hidden');
+  placeholder.style.display = 'block';
+  cameraTag.textContent = 'CÁMARA APAGADA';
+  switchBtn.disabled = true;
+  stopBtn.disabled = true;
+  startBtn.textContent = 'Activar cámara';
+  resetResult();
+  setStatus('Cámara apagada.');
+}
+
+startBtn.addEventListener('click', startCamera);
+stopBtn.addEventListener('click', stopCamera);
+switchBtn.addEventListener('click', async () => {
+  if (busy) return;
+  facingMode = facingMode === 'environment' ? 'user' : 'environment';
+  stopCamera();
+  await startCamera();
+});
+window.addEventListener('pagehide', stopCamera);
+</script>
+</body>
+</html>
